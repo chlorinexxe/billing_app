@@ -20,61 +20,48 @@ class GenerateBillPage(QWidget):
     def init_ui(self):
         layout = QVBoxLayout(self)
 
-        # ─── TOP BAR ───
-        top_bar = QHBoxLayout()
-        back_btn = QPushButton("← Back")
-        back_btn.clicked.connect(self.back_callback)
-        top_bar.addWidget(back_btn)
-        top_bar.addStretch()
-        layout.addLayout(top_bar)
-
-        # ─── Supplier Selection ───
+        # ---------------- SUPPLIER ----------------
         supplier_layout = QHBoxLayout()
-        supplier_label = QLabel("Supplier:")
-        self.supplier_dropdown = QComboBox()
-        self.load_suppliers()
-        self.supplier_dropdown.currentIndexChanged.connect(self.on_supplier_change)
+        supplier_layout.addWidget(QLabel("Select Supplier:"))
 
-        supplier_layout.addWidget(supplier_label)
-        supplier_layout.addWidget(self.supplier_dropdown)
+        self.supplier_combo = QComboBox()
+        supplier_layout.addWidget(self.supplier_combo)
+
+        # ✅ CREATE supplier_details label BEFORE calling populate
+        self.supplier_details = QLabel("GST No: ")
+        supplier_layout.addWidget(self.supplier_details)
+
         layout.addLayout(supplier_layout)
 
-        # Supplier details display
-        self.supplier_details = QLabel("GST: ")
-        layout.addWidget(self.supplier_details)
-
-        # ─── Customer Selection ───
+        # ---------------- CUSTOMER ----------------
         customer_layout = QHBoxLayout()
-        customer_label = QLabel("Customer:")
-        self.customer_dropdown = QComboBox()
-        self.load_customers()
-        self.customer_dropdown.currentIndexChanged.connect(self.on_customer_change)
-
-        customer_layout.addWidget(customer_label)
-        customer_layout.addWidget(self.customer_dropdown)
+        customer_layout.addWidget(QLabel("Select Customer:"))
+        self.customer_combo = QComboBox()
+        customer_layout.addWidget(self.customer_combo)
         layout.addLayout(customer_layout)
 
-        # Customer details display
-        self.customer_details = QLabel("Phone: | Address: | GST: ")
-        layout.addWidget(self.customer_details)
-
-        # ─── Products Table ───
+        # ---------------- PRODUCT TABLE ----------------
         self.table = QTableWidget()
         self.table.setColumnCount(5)
-        self.table.setHorizontalHeaderLabels(["S.No", "Product Name", "Qty", "Price", "Actions"])
+        self.table.setHorizontalHeaderLabels(["S.No", "Product", "Price", "HSN", "Actions"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(40)
         layout.addWidget(self.table)
 
-        # Add product button
-        add_product_btn = QPushButton("Add Product")
-        add_product_btn.clicked.connect(lambda: self.add_product_row())
-        layout.addWidget(add_product_btn)
+        # Add Product button
+        add_btn = QPushButton("Add Product")
+        add_btn.clicked.connect(lambda: self.add_product(self.table))
+        layout.addWidget(add_btn)
 
-        # Generate bill button
-        generate_btn = QPushButton("Generate Bill")
-        generate_btn.clicked.connect(self.generate_bill)
-        layout.addWidget(generate_btn)
+        # Generate Bill button
+        self.generate_btn = QPushButton("Generate Bill")
+        layout.addWidget(self.generate_btn)
+
+        # ---------------- LOAD DATA ----------------
+        # Now it's safe to call these AFTER the label exists
+        self.load_suppliers()
+        self.load_customers()
 
     # ─── Data Loading ───
     def load_suppliers(self):
@@ -198,3 +185,8 @@ class GenerateBillPage(QWidget):
     # ─── Generate Bill Placeholder ───
     def generate_bill(self):
         QMessageBox.information(self, "Info", "Bill generation logic will come here.")
+
+    def load_products(self):
+        products = self.session.query(Product).all()
+        self.products_map = {p.name: p for p in products}
+        self.product_names = [p.name for p in products]

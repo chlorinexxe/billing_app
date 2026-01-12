@@ -1,3 +1,4 @@
+# ui/assets/products.py
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QTableWidget, QTableWidgetItem, QPushButton,
     QHeaderView, QMessageBox, QTabWidget, QInputDialog, QLineEdit, QHBoxLayout

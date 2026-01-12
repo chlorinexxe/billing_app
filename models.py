@@ -22,21 +22,39 @@ class Customer(Base):
 
 class Invoice(Base):
     __tablename__ = "invoices"
+
     id = Column(Integer, primary_key=True)
-    customer_id = Column(Integer, ForeignKey("customers.id"))
-    date = Column(Date)
+
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=False)
+
+    date = Column(Date, default=func.current_date())
     gst_type = Column(String)
+
+    supplier = relationship("Supplier", back_populates="invoices")
     customer = relationship("Customer")
-    items = relationship("InvoiceItem", back_populates="invoice")
+
+    items = relationship(
+        "InvoiceItem",
+        back_populates="invoice",
+        cascade="all, delete-orphan"
+    )
+
 
 class InvoiceItem(Base):
     __tablename__ = "invoice_items"
+
     id = Column(Integer, primary_key=True)
-    invoice_id = Column(Integer, ForeignKey("invoices.id"))
-    product_id = Column(Integer, ForeignKey("products.id"))
-    quantity = Column(Float)
-    rate = Column(Float)
+
+    invoice_id = Column(Integer, ForeignKey("invoices.id"), nullable=False)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+
+    quantity = Column(Float, nullable=False)
+    rate = Column(Float, nullable=False)
+
     invoice = relationship("Invoice", back_populates="items")
+    product = relationship("Product")
+
 
 class CustomerProductAlias(Base):
     __tablename__ = "customer_product_alias"
@@ -56,10 +74,8 @@ class Supplier(Base):
     __tablename__ = "suppliers"
 
     id = Column(Integer, primary_key=True)
-
     name = Column(String(150), nullable=False)
     description = Column(Text)
-
     address = Column(Text)
 
     gst_number = Column(String(20))
@@ -72,6 +88,8 @@ class Supplier(Base):
     bank_ifsc = Column(String(20))
 
     created_at = Column(DateTime, server_default=func.now())
+
+    invoices = relationship("Invoice", back_populates="supplier")
 
     def __repr__(self):
         return f"<Supplier {self.name}>"
