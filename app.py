@@ -91,7 +91,7 @@ class MainWindow(QMainWindow):
         btn_bill = QPushButton("Generate Bill")
 
         for btn in (btn_dashboard, btn_assets, btn_bill):
-            btn.setMinimumHeight(48)
+            btn.setMinimumHeight(40)
             btn.setCheckable(True)
 
         btn_dashboard.setChecked(True)

@@ -1,272 +1,172 @@
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
-    QTableWidget, QTableWidgetItem, QPushButton, QHeaderView,
-    QMessageBox
-)
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QPushButton, QMessageBox
 from PySide6.QtCore import Qt
 from database import Session as SessionMaker
-from models import Supplier, Customer, Product, Invoice
-
+from models import Supplier, Customer, Product, Invoice, InvoiceItem
+from .product_table import ProductTable
 
 class GenerateBillPage(QWidget):
-    def __init__(self, back_callback):
+    def __init__(self, back_callback=None):
         super().__init__()
         self.back_callback = back_callback
         self.session = SessionMaker()
 
-        self.init_ui()
+        self.suppliers = []
+        self.customers = []
 
-    # ---------------- UI ----------------
+        self.init_ui()
+        self.refresh_master_data()
+        self.generate_bill_button.clicked.connect(self.generate_bill)
+
+    # ───────────── UI ─────────────
     def init_ui(self):
         layout = QVBoxLayout(self)
 
-        # ---------- SUPPLIER ----------
+        # ---------------- CREATE COMBOS ----------------
+        self.supplier_dropdown = QComboBox()
+        self.customer_dropdown = QComboBox()
+
+        # ---------------- SUPPLIER SECTION ----------------
         supplier_layout = QHBoxLayout()
         supplier_layout.addWidget(QLabel("Select Supplier:"))
-
-        self.supplier_dropdown = QComboBox()
-        self.supplier_dropdown.currentIndexChanged.connect(self.populate_supplier_details)
         supplier_layout.addWidget(self.supplier_dropdown)
-
-        self.supplier_details = QLabel("GST No:")
-        supplier_layout.addWidget(self.supplier_details)
-
         layout.addLayout(supplier_layout)
 
-        # ---------- CUSTOMER ----------
+        # Supplier GST details
+        self.supplier_details = QLabel("GST No:")
+        layout.addWidget(self.supplier_details)
+
+        # ---------------- CUSTOMER SECTION ----------------
         customer_layout = QHBoxLayout()
         customer_layout.addWidget(QLabel("Select Customer:"))
-
-        self.customer_dropdown = QComboBox()
         customer_layout.addWidget(self.customer_dropdown)
-
         layout.addLayout(customer_layout)
 
-        # ---------- PRODUCT TABLE ----------
-        self.products_table = QTableWidget()
-        self.products_table.setColumnCount(6)
-        self.products_table.setHorizontalHeaderLabels(
-            ["S.No", "Product", "Rate", "Qty", "HSN", "Taxable Value"]
-        )
-        self.products_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.products_table.verticalHeader().setVisible(False)
-        self.products_table.verticalHeader().setDefaultSectionSize(40)
-        layout.addWidget(self.products_table)
-        self.products_table.itemChanged.connect(self.recalculate_taxable_value)
-
-
+        # ---------------- TOTAL LABEL ----------------
+        self.total_amount = QLabel("₹ 0.00")
         total_layout = QHBoxLayout()
-
-        self.taxable_total_label = QLabel("Total Taxable Value:")
-        self.taxable_total_amount = QLabel("₹ 0.00")
-
-        font = self.taxable_total_amount.font()
-        font.setBold(True)
-        self.taxable_total_amount.setFont(font)
-
         total_layout.addStretch()
-        total_layout.addWidget(self.taxable_total_label)
-        total_layout.addWidget(self.taxable_total_amount)
-
+        total_layout.addWidget(QLabel("Grand Total:"))
+        total_layout.addWidget(self.total_amount)
         layout.addLayout(total_layout)
 
+        # ---------------- PRODUCTS TABLE ----------------
+        self.products_table = ProductTable(on_total_change=self.update_grand_total)
+        layout.addWidget(self.products_table)
 
-        # ---------- BUTTONS ----------
-        add_row_layout = QHBoxLayout()
+        # ---------------- BUTTONS ----------------
+        buttons_layout = QHBoxLayout()
+        self.generate_bill_button = QPushButton("Generate Bill")
+        buttons_layout.addWidget(self.generate_bill_button)
+        self.back_button = QPushButton("Back")
+        buttons_layout.addWidget(self.back_button)
+        layout.addLayout(buttons_layout)
 
-        add_btn = QPushButton("➕")
-        add_btn.setFixedSize(40, 40)
-        add_btn.setToolTip("Add Product")
-        add_btn.clicked.connect(self.add_product_row)
+        # Connect back button if provided
+        if self.back_callback:
+            self.back_button.clicked.connect(self.back_callback)
 
-        add_row_layout.addStretch()
-        add_row_layout.addWidget(add_btn)
-        add_row_layout.addStretch()
+        # Connect supplier dropdown to update GST automatically
+        self.supplier_dropdown.currentIndexChanged.connect(self.populate_supplier_details)
 
-        layout.addLayout(add_row_layout)
+    # ───────────── DATA ─────────────
+    def refresh_master_data(self):
+        """Reload suppliers, customers, and products; auto-fill first row"""
+        self.session.expire_all()
 
-
-        generate_btn = QPushButton("Generate Bill")
-        generate_btn.clicked.connect(self.generate_bill)
-        layout.addWidget(generate_btn)
-
-        # ---------- LOAD DATA ----------
-        self.load_products()
-        self.load_suppliers()
-        self.load_customers()
-
-    # ---------------- LOADERS ----------------
-    def load_products(self):
-        products = self.session.query(Product).all()
-        self.product_names = [p.name for p in products]
-        self.products_map = {p.name: p for p in products}
-
-    def load_suppliers(self):
+        # ---------------- SUPPLIERS ----------------
+        self.suppliers = self.session.query(Supplier).all()
         self.supplier_dropdown.clear()
-        self.suppliers_list = self.session.query(Supplier).all()
-        for s in self.suppliers_list:
+        for s in self.suppliers:
             self.supplier_dropdown.addItem(s.name)
         self.populate_supplier_details()
 
-    def load_customers(self):
+        # ---------------- CUSTOMERS ----------------
+        self.customers = self.session.query(Customer).all()
         self.customer_dropdown.clear()
-        self.customers_list = self.session.query(Customer).all()
-        for c in self.customers_list:
+        for c in self.customers:
             self.customer_dropdown.addItem(c.name)
 
+        # ---------------- PRODUCTS ----------------
+        products = self.session.query(Product).all()
+        products_map = {p.name: p for p in products}
+        self.products_table.reload_products(products_map)
+
+        # Reset table
+        self.products_table.clear()
+        self.products_table.add_row()
+
+        # ---------------- AUTO-FILL FIRST ROW ----------------
+        if products:
+            first_product_name = products[0].name
+            first_row_combo = self.products_table.cellWidget(0, 2)
+            if first_row_combo:
+                first_row_combo.setCurrentText(first_product_name)
+                self.products_table.populate_product(0, first_product_name)
+
+        # Update total
+        self.update_grand_total(0.0)
+
     def populate_supplier_details(self):
+        """Update GST label based on selected supplier"""
         idx = self.supplier_dropdown.currentIndex()
-        if idx >= 0 and idx < len(self.suppliers_list):
-            s = self.suppliers_list[idx]
-            self.supplier_details.setText(f"GST No: {s.gst_number or ''}")
+        if 0 <= idx < len(self.suppliers):
+            gst = self.suppliers[idx].gst_number or ""
+            self.supplier_details.setText(f"GST No: {gst}")
         else:
             self.supplier_details.setText("GST No:")
 
-    # ---------------- ADD PRODUCT ROW ----------------
-    def add_product_row(self):
-        row = self.products_table.rowCount()
-        self.products_table.insertRow(row)
-
-        # ---------- S.No ----------
-        sno = QTableWidgetItem(str(row + 1))
-        sno.setFlags(Qt.ItemIsEnabled)
-        self.products_table.setItem(row, 0, sno)
-
-        # ---------- PRODUCT ----------
-        product_combo = QComboBox()
-        product_combo.setEditable(True)
-        product_combo.addItems(self.product_names)
-
-        completer = product_combo.completer()
-        completer.setFilterMode(Qt.MatchContains)
-        completer.setCaseSensitivity(Qt.CaseInsensitive)
-
-        product_combo.currentTextChanged.connect(
-            lambda text, r=row: self.on_product_selected(text, r)
-        )
-
-        self.products_table.setCellWidget(row, 1, product_combo)
-
-        # ---------- RATE ----------
-        rate_item = QTableWidgetItem("")
-        rate_item.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEditable | Qt.ItemIsEnabled)
-        self.products_table.setItem(row, 2, rate_item)
-
-        # ---------- QUANTITY ----------
-        qty_item = QTableWidgetItem("1")
-        qty_item.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEditable | Qt.ItemIsEnabled)
-        self.products_table.setItem(row, 3, qty_item)
-
-        # ---------- HSN ----------
-        hsn_item = QTableWidgetItem("")
-        hsn_item.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEditable | Qt.ItemIsEnabled)
-        self.products_table.setItem(row, 4, hsn_item)
-
-        # ---------- TAXABLE VALUE ----------
-        taxable_item = QTableWidgetItem("0.00")
-        taxable_item.setFlags(Qt.ItemIsEnabled)
-        self.products_table.setItem(row, 5, taxable_item)
-
-        # Recalculate when rate or qty changes
+    def update_grand_total(self, total):
+        """Update the grand total label"""
+        self.total_amount.setText(f"₹ {total:.2f}")
 
 
-    def on_product_selected(self, product_name, row):
-        product = self.products_map.get(product_name)
-
-        rate_item = self.products_table.item(row, 2)
-        qty_item = self.products_table.item(row, 3)
-        hsn_item = self.products_table.item(row, 4)
-
-        if product:
-            rate_item.setText(str(product.price))
-            hsn_item.setText(product.hsn or "")
-        else:
-            rate_item.setText("")
-            hsn_item.setText("")
-
-        self.update_row_total(row)
-
-    def recalculate_taxable_value(self, item):
-        row = item.row()
-        if item.column() in (2, 3):  # Rate or Qty changed
-            self.update_row_total(row)
-
-
-    def update_row_total(self, row):
-        rate_item = self.products_table.item(row, 2)
-        qty_item = self.products_table.item(row, 3)
-        taxable_item = self.products_table.item(row, 5)
-
-        # Row not fully ready yet
-        if not rate_item or not qty_item or not taxable_item:
-            return
-
-        try:
-            rate = float(rate_item.text())
-            qty = float(qty_item.text())
-            total = rate * qty
-        except Exception:
-            total = 0.0
-
-        self.products_table.blockSignals(True)
-        taxable_item.setText(f"{total:.2f}")
-        self.products_table.blockSignals(False)
-        self.update_grand_total()
-
-
-    # ---------------- S.NO REFRESH ----------------
-    def refresh_sno(self):
-        for i in range(self.products_table.rowCount()):
-            self.products_table.item(i, 0).setText(str(i + 1))
-
-    # ---------------- GENERATE BILL ----------------
     def generate_bill(self):
-        if self.products_table.rowCount() == 0:
-            QMessageBox.warning(self, "Empty", "Add at least one product")
+        # Get product rows
+        rows_data = self.products_table.get_rows_data()
+
+        if not rows_data:
+            QMessageBox.warning(self, "Error", "No products added to the bill.")
             return
 
-        supplier = self.suppliers_list[self.supplier_dropdown.currentIndex()]
-        customer = self.customers_list[self.customer_dropdown.currentIndex()]
+        # Get selected supplier and customer
+        supplier_idx = self.supplier_dropdown.currentIndex()
+        customer_idx = self.customer_dropdown.currentIndex()
 
+        supplier = self.suppliers[supplier_idx] if 0 <= supplier_idx < len(self.suppliers) else None
+        customer = self.customers[customer_idx] if 0 <= customer_idx < len(self.customers) else None
+
+        if not supplier or not customer:
+            QMessageBox.warning(self, "Error", "Select both supplier and customer.")
+            return
+
+        # Create invoice without total_amount (matches your model)
         invoice = Invoice(
-            supplier=supplier,
-            customer=customer
+            supplier_id=supplier.id,
+            customer_id=customer.id,
         )
         self.session.add(invoice)
-        
-        for row in range(self.products_table.rowCount()):
-            combo = self.products_table.cellWidget(row, 1)
-            name = combo.currentText().strip()
+        self.session.commit()  # So invoice.id is generated
 
-            rate = float(self.products_table.item(row, 2).text())
-            qty = float(self.products_table.item(row, 3).text())
-            hsn = self.products_table.item(row, 4).text()
-
-            product = self.session.query(Product).filter_by(name=name).first()
+        # Add items to invoice
+        for row in rows_data:
+            # Find the product in DB
+            product = self.session.query(Product).filter_by(name=row['name']).first()
             if not product:
-                product = Product(
-                    name=name,
-                    price=rate,
-                    hsn=hsn,
-                    category="Uncategorized"
-                )
-                self.session.add(product)
+                continue
+
+            item = InvoiceItem(
+                invoice_id=invoice.id,
+                product_id=product.id,
+                rate=row['rate'],
+                quantity=row['qty']
+            )
+            self.session.add(item)
 
         self.session.commit()
 
-        QMessageBox.information(self, "Success", "Invoice generated successfully")
+        QMessageBox.information(self, "Success", f"Invoice #{invoice.id} generated successfully!")
 
-        self.products_table.setRowCount(0)
-
-
-    def update_grand_total(self):
-        total = 0.0
-        for row in range(self.products_table.rowCount()):
-            item = self.products_table.item(row, 5)
-            if item:
-                try:
-                    total += float(item.text())
-                except:
-                    pass
-
-        self.taxable_total_amount.setText(f"₹ {total:.2f}")
+        # Reset table for next bill
+        self.products_table.clear()
+        self.products_table.add_row()
+        self.update_grand_total(0.0)

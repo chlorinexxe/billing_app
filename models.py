@@ -18,6 +18,7 @@ class Customer(Base):
     name = Column(String, nullable=False)
     phone = Column(String)
     address = Column(String)
+    state = Column(String)
     gst_number = Column(String, nullable=True)
 
 class Invoice(Base):
@@ -77,6 +78,7 @@ class Supplier(Base):
     name = Column(String(150), nullable=False)
     description = Column(Text)
     address = Column(Text)
+    state = Column(String)
 
     gst_number = Column(String(20))
     cell = Column(String(15))
