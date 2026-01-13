@@ -54,10 +54,37 @@ class GenerateBillPage(QWidget):
         layout.addWidget(self.products_table)
         self.products_table.itemChanged.connect(self.recalculate_taxable_value)
 
+
+        total_layout = QHBoxLayout()
+
+        self.taxable_total_label = QLabel("Total Taxable Value:")
+        self.taxable_total_amount = QLabel("₹ 0.00")
+
+        font = self.taxable_total_amount.font()
+        font.setBold(True)
+        self.taxable_total_amount.setFont(font)
+
+        total_layout.addStretch()
+        total_layout.addWidget(self.taxable_total_label)
+        total_layout.addWidget(self.taxable_total_amount)
+
+        layout.addLayout(total_layout)
+
+
         # ---------- BUTTONS ----------
-        add_btn = QPushButton("Add Product")
+        add_row_layout = QHBoxLayout()
+
+        add_btn = QPushButton("➕")
+        add_btn.setFixedSize(40, 40)
+        add_btn.setToolTip("Add Product")
         add_btn.clicked.connect(self.add_product_row)
-        layout.addWidget(add_btn)
+
+        add_row_layout.addStretch()
+        add_row_layout.addWidget(add_btn)
+        add_row_layout.addStretch()
+
+        layout.addLayout(add_row_layout)
+
 
         generate_btn = QPushButton("Generate Bill")
         generate_btn.clicked.connect(self.generate_bill)
@@ -184,6 +211,7 @@ class GenerateBillPage(QWidget):
         self.products_table.blockSignals(True)
         taxable_item.setText(f"{total:.2f}")
         self.products_table.blockSignals(False)
+        self.update_grand_total()
 
 
     # ---------------- S.NO REFRESH ----------------
@@ -229,3 +257,16 @@ class GenerateBillPage(QWidget):
         QMessageBox.information(self, "Success", "Invoice generated successfully")
 
         self.products_table.setRowCount(0)
+
+
+    def update_grand_total(self):
+        total = 0.0
+        for row in range(self.products_table.rowCount()):
+            item = self.products_table.item(row, 5)
+            if item:
+                try:
+                    total += float(item.text())
+                except:
+                    pass
+
+        self.taxable_total_amount.setText(f"₹ {total:.2f}")
