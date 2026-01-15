@@ -41,7 +41,6 @@ class Invoice(Base):
         cascade="all, delete-orphan"
     )
 
-
 class InvoiceItem(Base):
     __tablename__ = "invoice_items"
 
@@ -56,7 +55,6 @@ class InvoiceItem(Base):
     invoice = relationship("Invoice", back_populates="items")
     product = relationship("Product")
 
-
 class CustomerProductAlias(Base):
     __tablename__ = "customer_product_alias"
 
@@ -68,8 +66,6 @@ class CustomerProductAlias(Base):
 
     customer = relationship("Customer")
     product = relationship("Product")
-
-
 
 class Supplier(Base):
     __tablename__ = "suppliers"
