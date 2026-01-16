@@ -3,8 +3,7 @@ from PySide6.QtWidgets import (
     QPushButton, QMessageBox,
     QScrollArea, QFrame
 )
-from PySide6.QtCore import Qt
-
+from PySide6.QtCore import Qt,QEvent,QTimer
 from database import Session as SessionMaker
 
 from .supplier_section import SupplierSection
@@ -43,10 +42,19 @@ class GenerateBillPage(QWidget):
         self.totals_section = TotalsSection()
 
         # PRODUCT TABLE
+    # Update connection
         self.products_table = ProductTable(
-            on_total_change=self.totals_section.set_total
+            on_total_change=self.totals_section.set_totals
         )
 
+        # Sync widths whenever columns are resized
+        self.products_table.horizontalHeader().sectionResized.connect(
+            lambda: self.totals_section.sync_widths(self.products_table)
+        )
+        
+        # Initial sync (delayed slightly to allow UI to render)
+
+        QTimer.singleShot(100, lambda: self.totals_section.sync_widths(self.products_table))
         self.product_scroll = QScrollArea()
         self.product_scroll.setWidgetResizable(True)
         self.product_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
@@ -81,6 +89,17 @@ class GenerateBillPage(QWidget):
         if self.back_callback:
             self.back_btn.clicked.connect(self.back_callback)
 
+        self.products_table.installEventFilter(self)
+    def eventFilter(self, source, event):
+        if source == self.products_table and event.type() == QEvent.Resize:
+            # We use a timer to ensure we don't sync 100 times per second during a drag
+            QTimer.singleShot(0, lambda: self.totals_section.sync_widths(self.products_table))
+        return super().eventFilter(source, event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # Initial sync once window appears
+        self.totals_section.sync_widths(self.products_table)
 
     # Needed because totals_section is created later
     def totals_section_setter(self, value):
@@ -93,11 +112,12 @@ class GenerateBillPage(QWidget):
 
         products = self.bill_service.get_products()
         self.products_table.reload_products(products)
-        self.products_table.clear()
+        
+        # Clear and add exactly ONE row
+        self.products_table.setRowCount(0) 
         self.products_table.add_row()
 
         self.totals_section.reset()
-
     # ───────────────── ACTIONS ─────────────────
     def generate_bill(self):
         rows = self.products_table.get_rows_data()
