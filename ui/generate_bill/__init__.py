@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QPushButton, QMessageBox,
-    QLineEdit, QTextEdit , QGridLayout
+    QLineEdit, QGridLayout
 )
 from PySide6.QtCore import Qt
 
@@ -20,12 +20,13 @@ class GenerateBillPage(QWidget):
         self.suppliers = []
         self.customers = []
 
+        # IMPORTANT: init UI first
         self.init_ui()
         self.refresh_master_data()
 
         self.generate_bill_button.clicked.connect(self.generate_bill)
 
-        # ───────────────── UI ─────────────────
+    # ───────────────── UI ─────────────────
     def init_ui(self):
         layout = QVBoxLayout(self)
         layout.setAlignment(Qt.AlignTop)
@@ -45,7 +46,7 @@ class GenerateBillPage(QWidget):
             self.populate_supplier_details
         )
 
-        # ───── CUSTOMER SECTION ─────
+        # ───── CUSTOMER ─────
         customer_widget = QWidget()
         customer_widget.setStyleSheet("""
             QWidget {
@@ -64,17 +65,14 @@ class GenerateBillPage(QWidget):
         """)
 
         customer_layout = QVBoxLayout(customer_widget)
-        customer_layout.setSpacing(6)
-
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(6)
 
-        # Column sizing
         grid.setColumnStretch(1, 2)
         grid.setColumnStretch(3, 1)
 
-        # ───── Row 0 ─────
+        # Row 0
         grid.addWidget(QLabel("Customer Name"), 0, 0)
         self.customer_dropdown = QComboBox()
         self.customer_dropdown.setEditable(True)
@@ -84,7 +82,7 @@ class GenerateBillPage(QWidget):
         self.customer_phone = QLineEdit()
         grid.addWidget(self.customer_phone, 0, 3)
 
-        # ───── Row 1 ─────
+        # Row 1
         grid.addWidget(QLabel("GST No"), 1, 0)
         self.customer_gst = QLineEdit()
         grid.addWidget(self.customer_gst, 1, 1)
@@ -93,12 +91,10 @@ class GenerateBillPage(QWidget):
         self.customer_state = QLineEdit()
         grid.addWidget(self.customer_state, 1, 3)
 
-        # ───── Row 2 (ADDRESS — FIXED) ─────
+        # Row 2
         grid.addWidget(QLabel("Address"), 2, 0)
-
         self.customer_address = QLineEdit()
-        self.customer_address.setPlaceholderText("Address")
-        grid.addWidget(self.customer_address, 2, 1, 1, 3)  # span right side
+        grid.addWidget(self.customer_address, 2, 1, 1, 3)
 
         customer_layout.addLayout(grid)
         layout.addWidget(customer_widget)
@@ -112,10 +108,11 @@ class GenerateBillPage(QWidget):
         total_layout.addStretch()
         total_layout.addWidget(QLabel("Total Taxable Value:"))
         self.total_amount = QLabel("₹ 0.00")
+        self.total_amount.setStyleSheet("font-weight: bold;")
         total_layout.addWidget(self.total_amount)
         layout.addLayout(total_layout)
 
-        # ───── PRODUCTS ─────
+        # ───── PRODUCTS TABLE ─────
         self.products_table = ProductTable(
             on_total_change=self.update_grand_total
         )
@@ -124,9 +121,9 @@ class GenerateBillPage(QWidget):
         # ───── BUTTONS ─────
         btn_layout = QHBoxLayout()
         self.generate_bill_button = QPushButton("Generate Bill")
-        btn_layout.addWidget(self.generate_bill_button)
-
         self.back_button = QPushButton("Back")
+
+        btn_layout.addWidget(self.generate_bill_button)
         btn_layout.addWidget(self.back_button)
         layout.addLayout(btn_layout)
 
@@ -171,7 +168,6 @@ class GenerateBillPage(QWidget):
 
     def populate_customer_details(self):
         idx = self.customer_dropdown.currentIndex()
-
         if 0 <= idx < len(self.customers):
             c = self.customers[idx]
             self.customer_phone.setText(c.phone or "")
@@ -194,35 +190,25 @@ class GenerateBillPage(QWidget):
             QMessageBox.warning(self, "Error", "No products added.")
             return
 
-        # Supplier
-        s_idx = self.supplier_dropdown.currentIndex()
-        supplier = self.suppliers[s_idx]
+        supplier = self.suppliers[self.supplier_dropdown.currentIndex()]
 
-        # Customer data
         name = self.customer_dropdown.currentText().strip()
-        phone = self.customer_phone.text().strip()
-        state = self.customer_state.text().strip()
-        gst = self.customer_gst.text().strip()
-        address = self.customer_address.toPlainText().strip()
-
         if not name:
             QMessageBox.warning(self, "Error", "Customer name required.")
             return
 
-        # Existing or New Customer
         customer = self.session.query(Customer).filter_by(name=name).first()
         if not customer:
             customer = Customer(
                 name=name,
-                phone=phone,
-                state=state,
-                gst_number=gst,
-                address=address
+                phone=self.customer_phone.text(),
+                state=self.customer_state.text(),
+                gst_number=self.customer_gst.text(),
+                address=self.customer_address.text()
             )
             self.session.add(customer)
             self.session.commit()
 
-        # Create Invoice
         invoice = Invoice(
             supplier_id=supplier.id,
             customer_id=customer.id
@@ -230,21 +216,17 @@ class GenerateBillPage(QWidget):
         self.session.add(invoice)
         self.session.commit()
 
-        # Items
         for r in rows:
             product = self.session.query(Product).filter_by(
                 name=r["name"]
             ).first()
-            if not product:
-                continue
-
-            item = InvoiceItem(
-                invoice_id=invoice.id,
-                product_id=product.id,
-                quantity=r["qty"],
-                rate=r["rate"]
-            )
-            self.session.add(item)
+            if product:
+                self.session.add(InvoiceItem(
+                    invoice_id=invoice.id,
+                    product_id=product.id,
+                    quantity=r["qty"],
+                    rate=r["rate"]
+                ))
 
         self.session.commit()
 
@@ -253,7 +235,6 @@ class GenerateBillPage(QWidget):
             f"Invoice #{invoice.id} generated successfully!"
         )
 
-        # Reset
         self.products_table.clear()
         self.products_table.add_row()
         self.update_grand_total(0.0)

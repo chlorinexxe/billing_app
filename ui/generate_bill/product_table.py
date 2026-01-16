@@ -1,12 +1,17 @@
-from PySide6.QtWidgets import QTableWidget, QTableWidgetItem, QComboBox, QPushButton
+from PySide6.QtWidgets import (
+    QTableWidget, QTableWidgetItem,
+    QComboBox, QPushButton
+)
 from PySide6.QtCore import Qt
 from functools import partial
 
 MAX_ROWS = 20
 
+
 class ProductTable(QTableWidget):
     def __init__(self, on_total_change=None, parent=None):
         super().__init__(0, 7, parent)
+
         self.on_total_change = on_total_change
         self.products_map = {}
         self._building_row = False
@@ -14,37 +19,38 @@ class ProductTable(QTableWidget):
         self.setup_table()
         self.itemChanged.connect(self.handle_item_change)
 
-        # Start with 1 empty row
+        # start with one row
         self.add_row()
 
     # ───────────── SETUP ─────────────
     def setup_table(self):
-        self.setHorizontalHeaderLabels(["", "S.No", "Product", "Rate", "Qty", "HSN", "Taxable Value"])
+        self.setHorizontalHeaderLabels([
+            "", "S.No", "Product", "Rate", "Qty", "HSN", "Taxable Value"
+        ])
         self.verticalHeader().setVisible(False)
-        self.verticalHeader().setDefaultSectionSize(35)
+        self.verticalHeader().setDefaultSectionSize(36)
         self.horizontalHeader().setStretchLastSection(True)
 
     def reload_products(self, products_map):
         self.products_map = products_map or {}
-        # Optionally auto-select first product
-        for row in range(self.rowCount()):
-            combo = self.cellWidget(row, 2)
+        for r in range(self.rowCount()):
+            combo = self.cellWidget(r, 2)
             if combo and self.products_map:
-                first_product = list(self.products_map.keys())[0]
-                combo.setCurrentText(first_product)
-                self.populate_product(row, first_product)
+                name = list(self.products_map.keys())[0]
+                combo.setCurrentText(name)
+                self.populate_product(r, name)
 
     # ───────────── ROW MANAGEMENT ─────────────
     def add_row(self):
         if self.rowCount() >= MAX_ROWS:
-            return False  # Don't allow more than MAX_ROWS
+            return
 
         self._building_row = True
         row = self.rowCount()
         self.insertRow(row)
 
-        # Buttons
-        btn = QPushButton("➕" if row == self.rowCount() - 1 else "❌")
+        # + / x button
+        btn = QPushButton("➕")
         btn.clicked.connect(partial(self.handle_row_button, btn))
         self.setCellWidget(row, 0, btn)
 
@@ -53,11 +59,10 @@ class ProductTable(QTableWidget):
         sno.setFlags(Qt.ItemIsEnabled)
         self.setItem(row, 1, sno)
 
-        # Product Combo
+        # Product
         combo = QComboBox()
         combo.setEditable(True)
         combo.addItems(self.products_map.keys())
-        combo.currentTextChanged.connect(partial(self.populate_product, row))
         self.setCellWidget(row, 2, combo)
 
         # Rate / Qty / HSN / Total
@@ -66,26 +71,21 @@ class ProductTable(QTableWidget):
         self.setItem(row, 5, self.editable(""))
         self.setItem(row, 6, self.readonly("0.00"))
 
-        # ── AUTO-FILL THE FIRST PRODUCT ──
+        # 🔥 DEFAULT PRODUCT AUTO-FILL (RESTORED)
+        self._building_row = False
+
         if self.products_map:
-            first_product_name = list(self.products_map.keys())[0]
+            first_product = list(self.products_map.keys())[0]
+            combo.setCurrentText(first_product)
+            self.populate_product(row, first_product)
 
-            # Set the product name in combo
-            combo.setCurrentText(first_product_name)
-
-            # Release the building flag BEFORE populating
-            self._building_row = False
-
-            # Populate rate and HSN for the first product
-            self.populate_product(row, first_product_name)
-
-        else:
-            # If no products, just release the flag
-            self._building_row = False
+        combo.currentTextChanged.connect(
+            partial(self.populate_product, row)
+        )
 
         self.refresh_buttons()
         self.update_total()
-        return True
+
 
     def handle_row_button(self, btn):
         row = self.indexAt(btn.pos()).row()
@@ -99,15 +99,27 @@ class ProductTable(QTableWidget):
             self.update_total()
 
     def reindex(self):
+        """🔥 SAFE reindex — no None crashes"""
         for r in range(self.rowCount()):
+            # S.No fix
             item = self.item(r, 1)
-            if item:
-                item.setText(str(r + 1))
-            # Update combo callbacks to correct row
+            if item is None:
+                item = QTableWidgetItem()
+                item.setFlags(Qt.ItemIsEnabled)
+                self.setItem(r, 1, item)
+            item.setText(str(r + 1))
+
+            # reconnect combo
             combo = self.cellWidget(r, 2)
             if combo:
-                combo.currentTextChanged.disconnect()
-                combo.currentTextChanged.connect(partial(self.populate_product, r))
+                try:
+                    combo.currentTextChanged.disconnect()
+                except Exception:
+                    pass
+                combo.currentTextChanged.connect(
+                    partial(self.populate_product, r)
+                )
+
         self.refresh_buttons()
 
     def refresh_buttons(self):
@@ -120,7 +132,7 @@ class ProductTable(QTableWidget):
         self.setRowCount(0)
         self.update_total()
 
-    # ───────────── CELLS ─────────────
+    # ───────────── CELL HELPERS ─────────────
     def editable(self, text):
         item = QTableWidgetItem(text)
         item.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEditable | Qt.ItemIsEnabled)
@@ -135,52 +147,52 @@ class ProductTable(QTableWidget):
     def populate_product(self, row, name):
         if self._building_row:
             return
+
         product = self.products_map.get(name)
         rate_item = self.item(row, 3)
         hsn_item = self.item(row, 5)
+
         if not rate_item or not hsn_item:
             return
+
         if product:
             rate_item.setText(str(product.price))
             hsn_item.setText(product.hsn or "")
         else:
             rate_item.setText("0.00")
             hsn_item.setText("")
+
         self.calculate_row(row)
 
     def handle_item_change(self, item):
-        if self._building_row or not item:
+        if self._building_row:
             return
         if item.column() in (3, 4):
             self.calculate_row(item.row())
 
     def calculate_row(self, row):
-        rate_item = self.item(row, 3)
-        qty_item = self.item(row, 4)
-        total_item = self.item(row, 6)
-        if not rate_item or not qty_item or not total_item:
-            return
         try:
-            rate = float(rate_item.text())
-            qty = float(qty_item.text())
+            rate = float(self.item(row, 3).text())
+            qty = float(self.item(row, 4).text())
             total = rate * qty
-        except ValueError:
+        except Exception:
             total = 0.0
+
         self.blockSignals(True)
-        total_item.setText(f"{total:.2f}")
+        self.item(row, 6).setText(f"{total:.2f}")
         self.blockSignals(False)
+
         self.update_total()
 
     # ───────────── TOTAL ─────────────
     def update_total(self):
         total = 0.0
         for r in range(self.rowCount()):
-            item = self.item(r, 6)
-            if item:
-                try:
-                    total += float(item.text())
-                except ValueError:
-                    pass
+            try:
+                total += float(self.item(r, 6).text())
+            except Exception:
+                pass
+
         if self.on_total_change:
             self.on_total_change(total)
 
@@ -190,6 +202,7 @@ class ProductTable(QTableWidget):
             combo = self.cellWidget(r, 2)
             if not combo:
                 continue
+
             rows.append({
                 "name": combo.currentText().strip(),
                 "rate": float(self.item(r, 3).text() or 0),

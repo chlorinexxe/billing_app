@@ -69,9 +69,7 @@ class MainWindow(QMainWindow):
         self.init_ui()
 
         # TRUE FULL SCREEN (NO LOGICAL SCALING)
-        screen_geometry = QGuiApplication.primaryScreen().availableGeometry()
-        self.setGeometry(screen_geometry)
-        self.show()
+        self.showMaximized()
 
     def init_ui(self):
         central_widget = QWidget()

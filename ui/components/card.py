@@ -10,8 +10,9 @@ class StatCard(QFrame):
             QFrame {
                 background:#333;
                 border-radius:10px;
-                padding:20px;
+                padding:10px;
             }
+
         """)
         layout = QVBoxLayout(self)
         self.title_label = QLabel(title)

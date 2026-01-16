@@ -53,10 +53,11 @@ class AssetsPage(QWidget):
         main_layout.setContentsMargins(20, 20, 20, 20)
         main_layout.setSpacing(20)
 
-        # Wrap grid inside a QWidget
+        # Grid wrapper
         grid_widget = QWidget()
         grid = QGridLayout(grid_widget)
         grid.setSpacing(20)
+        grid.setContentsMargins(0, 0, 0, 0)
 
         stats = get_asset_stats(self.session)
 
@@ -65,19 +66,40 @@ class AssetsPage(QWidget):
         self.customers_card = StatCard("Customers", stats["customers"])
         self.bills_card = StatCard("Bills (This Month)", stats["bills_month"])
         self.suppliers_card = StatCard("Suppliers", stats["suppliers"])
-        # Connect cards to pages
+
+        # 🔹 Make cards proper rectangles
+        for card in (
+            self.products_card,
+            self.customers_card,
+            self.bills_card,
+            self.suppliers_card,
+        ):
+            card.setMinimumHeight(140)
+            card.setMaximumHeight(160)
+            card.setSizePolicy(
+                card.sizePolicy().horizontalPolicy(),
+                card.sizePolicy().verticalPolicy()
+            )
+
+        # Connect cards
         self.products_card.clicked.connect(self.goto_products)
         self.customers_card.clicked.connect(self.goto_customers)
         self.bills_card.clicked.connect(self.goto_bills)
         self.suppliers_card.clicked.connect(self.goto_suppliers)
-        # Layout: 2 on top, 1 on bottom
+
+        # 🔹 3 cards per row
         grid.addWidget(self.products_card, 0, 0)
         grid.addWidget(self.customers_card, 0, 1)
-        grid.addWidget(self.bills_card, 1, 0)  # span 2 columns
-        grid.addWidget(self.suppliers_card, 1, 1)
+        grid.addWidget(self.bills_card, 0, 2)
+        grid.addWidget(self.suppliers_card, 1, 0)
 
-        # ✅ Add the **grid_widget** (not the grid layout itself)
+        # Equal column stretch (important)
+        for col in range(3):
+            grid.setColumnStretch(col, 1)
+
         main_layout.addWidget(grid_widget)
+        main_layout.addStretch()
+
 
     # ---------------- NAVIGATION ----------------
     def goto_products(self):
