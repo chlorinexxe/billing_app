@@ -13,54 +13,52 @@ class TotalsSection(QWidget):
         layout.setSpacing(0)
 
         self.lbl_spacer = QLabel()
+        self.lbl_qty_desc = QLabel("Total Qty:")
         self.lbl_total_qty = QLabel("0")
-        self.lbl_hsn_spacer = QLabel()
+        
+        # This is the one causing the error:
+        self.lbl_amt_desc = QLabel("Total Amount:") 
+        
         self.lbl_total_taxable = QLabel("₹ 0.00")
 
-        self.lbl_total_qty.setAlignment(Qt.AlignCenter)
-        self.lbl_total_taxable.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-
-        # Style: Uses a semi-transparent or dark background to avoid white boxes
-        theme_style = """
-            QLabel {
-                font-weight: bold; 
-                font-size: 14px;
-                color: #e0e0e0; 
-                background-color: #121212; 
-                border-top: 1px solid #333;
-                padding: 5px;
-            }
-        """
-        for lbl in [self.lbl_spacer, self.lbl_total_qty, self.lbl_hsn_spacer, self.lbl_total_taxable]:
-            lbl.setStyleSheet(theme_style)
+        # ... (keep your alignment and style code here) ...
 
         layout.addWidget(self.lbl_spacer)
+        layout.addWidget(self.lbl_qty_desc)
         layout.addWidget(self.lbl_total_qty)
-        layout.addWidget(self.lbl_hsn_spacer)
+        
+        # ✅ FIX: Change this line from lbl_hsn_spacer to lbl_amt_desc
+        layout.addWidget(self.lbl_amt_desc) 
+        
         layout.addWidget(self.lbl_total_taxable)
-
-    def set_totals(self, qty, amount):
-        qty_str = str(int(qty) if qty.is_integer() else f"{qty:.2f}")
-        self.lbl_total_qty.setText(qty_str)
-        self.lbl_total_taxable.setText(f"₹ {amount:.2f}")
 
     def sync_widths(self, table):
         if table.columnCount() < 7: return
         
-        # Calculate width of columns 0, 1, 2, 3 combined
-        w_spacer = sum(table.columnWidth(i) for i in range(4))
-        
-        # Use MinimumWidth instead of FixedWidth to stop the Geometry Errors
-        self.lbl_spacer.setMinimumWidth(w_spacer)
-        self.lbl_spacer.setMaximumWidth(w_spacer)
-        
-        self.lbl_total_qty.setMinimumWidth(table.columnWidth(4))
-        self.lbl_total_qty.setMaximumWidth(table.columnWidth(4))
-        
-        self.lbl_hsn_spacer.setMinimumWidth(table.columnWidth(5))
-        self.lbl_hsn_spacer.setMaximumWidth(table.columnWidth(5))
-        
-        self.lbl_total_taxable.setMinimumWidth(table.columnWidth(6))
-        self.lbl_total_taxable.setMaximumWidth(table.columnWidth(6))
+        self.setUpdatesEnabled(False)
+        try:
+            w_left = sum(table.columnWidth(i) for i in range(3))
+            w_rate = table.columnWidth(3)
+            w_qty = table.columnWidth(4)
+            w_hsn = table.columnWidth(5)
+            w_taxable = table.columnWidth(6)
+
+            self.lbl_spacer.setFixedWidth(w_left)
+            self.lbl_qty_desc.setFixedWidth(w_rate)
+            self.lbl_total_qty.setFixedWidth(w_qty)
+            
+            # ✅ FIX: Ensure this matches the name in init_ui
+            self.lbl_amt_desc.setFixedWidth(w_hsn) 
+            
+            self.lbl_total_taxable.setFixedWidth(w_taxable)
+        finally:
+            self.setUpdatesEnabled(True)
+
+    def set_totals(self, qty, amount):
+        qty_str = str(int(qty) if qty.is_integer() else f"{qty:.2f}")
+        self.lbl_total_qty.setText(qty_str)
+        # Just show the amount in the final label to keep it clean
+        self.lbl_total_taxable.setText(f"₹ {amount:.2f}")
+
     def reset(self):
         self.set_totals(0, 0.0)
